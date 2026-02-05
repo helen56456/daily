@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2026 打卡集點卡</title>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --accent-color: #ff6b6b;
+            --secondary-color: #e0e0e0;
+            --checked-bg: #fff5f5;
+        }
+        body {
+            font-family: -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            user-select: none; /* 防止長按選取文字 */
+        }
+        .header {
+            position: sticky;
+            top: 0;
+            background-color: var(--bg-color);
+            width: 100%;
+            max-width: 500px;
+            padding: 10px 0;
+            text-align: center;
+            z-index: 100;
+        }
+        .progress-container {
+            width: 90%;
+            background: var(--secondary-color);
+            border-radius: 10px;
+            height: 12px;
+            margin: 8px auto;
+        }
+        .progress-bar {
+            height: 100%;
+            background: var(--accent-color);
+            border-radius: 10px;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .month-nav {
+            display: flex;
+            overflow-x: auto;
+            width: 100%;
+            padding: 10px 0;
+            gap: 8px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .month-nav::-webkit-scrollbar { display: none; }
+        .month-btn {
+            padding: 8px 20px;
+            background: var(--secondary-color);
+            border-radius: 20px;
+            border: none;
+            white-space: nowrap;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .month-btn.active {
+            background: var(--accent-color);
+            color: white;
+        }
+        .calendar-container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            box-sizing: border-box;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+        }
+        .weekday {
+            text-align: center;
+            font-size: 0.8rem;
+            font-weight: bold;
+            color: #888;
+            padding-bottom: 10px;
+        }
+        .day-cell {
+            aspect-ratio: 1 / 1.1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            background: #fff;
+            border: 1px solid #eee;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        /* 打勾後的樣式 */
+        .day-cell.checked {
+            background-color: var(--checked-bg);
+            border-color: var(--accent-color);
+        }
+        .day-cell.empty { border: none; background: transparent; cursor: default; }
+        .day-cell.disabled { opacity: 0.3; background: #f0f0f0; cursor: not-allowed; }
+        
+        .day-num { font-size: 0.9rem; margin-bottom: 4px; font-weight: 500; }
+        .check-mark { font-size: 1.2rem; height: 1.2rem; color: var(--accent-color); }
+        
+        .today {
+            box-shadow: 0 0 0 2px var(--accent-color);
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2 style="margin:0;">🎯 2026 目標紀錄</h2>
+    <div style="font-size: 0.9rem; margin-top:5px;">已達成：<span id="totalCount">0</span> 天 / 330 天</div>
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+    <div class="month-nav" id="monthNav"></div>
+</div>
+
+<div class="calendar-container">
+    <div class="calendar-grid" id="calendarGrid">
+        <div class="weekday">日</div><div class="weekday">一</div><div class="weekday">二</div>
+        <div class="weekday">三</div><div class="weekday">四</div><div class="weekday">五</div><div class="weekday">六</div>
+    </div>
+</div>
+
+<script>
+    const grid = document.getElementById('calendarGrid');
+    const totalCountDisplay = document.getElementById('totalCount');
+    const progressBar = document.getElementById('progressBar');
+    const monthNav = document.getElementById('monthNav');
+
+    let records = JSON.parse(localStorage.getItem('checkin_fullclick_2026')) || {};
+    let currentActiveMonth = new Date().getMonth() + 1;
+    const startLimit = new Date('2026-02-05');
+
+    function updateUI() {
+        const count = Object.values(records).filter(val => val === true).length;
+        totalCountDisplay.innerText = count;
+        const percent = (count / 330) * 100;
+        progressBar.style.width = Math.min(percent, 100) + '%';
+    }
+
+    function toggleDate(dateStr, cell) {
+        const isChecked = !records[dateStr];
+        records[dateStr] = isChecked;
+        localStorage.setItem('checkin_fullclick_2026', JSON.stringify(records));
+        
+        // 更新單格視覺
+        cell.classList.toggle('checked', isChecked);
+        cell.querySelector('.check-mark').innerText = isChecked ? '✔' : '';
+        
+        updateUI();
+    }
+
+    function renderMonth(month) {
+        currentActiveMonth = month;
+        const cells = grid.querySelectorAll('.day-cell, .empty');
+        cells.forEach(c => c.remove());
+
+        document.querySelectorAll('.month-btn').forEach(btn => {
+            btn.classList.toggle('active', parseInt(btn.dataset.month) === month);
+        });
+
+        const firstDay = new Date(2026, month - 1, 1);
+        const lastDay = new Date(2026, month, 0);
+        const startDayOfWeek = firstDay.getDay();
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        for (let i = 0; i < startDayOfWeek; i++) {
+            grid.appendChild(Object.assign(document.createElement('div'), {className: 'empty'}));
+        }
+
+        for (let d = 1; d <= lastDay.getDate(); d++) {
+            const dateObj = new Date(2026, month - 1, d);
+            const dateStr = dateObj.toISOString().split('T')[0];
+            const cell = document.createElement('div');
+            cell.className = 'day-cell';
+            const isChecked = records[dateStr] || false;
+            
+            if (dateStr === todayStr) cell.classList.add('today');
+            if (isChecked) cell.classList.add('checked');
+
+            if (dateObj < startLimit) {
+                cell.classList.add('disabled');
+                cell.innerHTML = `<span class="day-num">${d}</span><div class="check-mark"></div>`;
+            } else {
+                cell.innerHTML = `
+                    <span class="day-num">${d}</span>
+                    <div class="check-mark">${isChecked ? '✔' : ''}</div>
+                `;
+                // 綁定點擊整格事件
+                cell.onclick = () => toggleDate(dateStr, cell);
+            }
+            grid.appendChild(cell);
+        }
+    }
+
+    for (let m = 2; m <= 12; m++) {
+        const btn = document.createElement('button');
+        btn.className = 'month-btn';
+        btn.innerText = m + '月';
+        btn.dataset.month = m;
+        btn.onclick = () => renderMonth(m);
+        monthNav.appendChild(btn);
+    }
+
+    renderMonth(currentActiveMonth);
+    updateUI();
+</script>
+
+</body>
+</html>
